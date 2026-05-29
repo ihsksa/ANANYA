@@ -1,0 +1,357 @@
+iimport streamlit as st
+import google.generativeai as genai
+from pypdf import PdfReader
+import requests
+from reportlab.lib.pagesizes import letter
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as RLImage
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib import colors
+import io
+import os
+from PIL import Image
+
+GOOGLE_API_KEY = "PASTE_YOUR_ACTUAL_GEMINI_KEY_HERE"
+PEXELS_API_KEY = "PASTE_YOUR_FREE_PEXELS_API_KEY_HERE"
+
+genai.configure(api_key=GOOGLE_API_KEY)
+model = genai.GenerativeModel('gemini-2.5-flash')
+
+st.set_page_config(page_title="Ananya Luxury Studio", page_icon="✨", layout="centered")
+
+def fetch_image_from_internet(search_query):
+    headers = {"Authorization": PEXELS_API_KEY}
+    url = f"https://pexels.com{search_query}&per_page=1"
+    try:
+        response = requests.get(url, headers=headers, timeout=10).json()
+        if 'photos' in response and len(response['photos']) > 0:
+            img_url = response['photos'][0]['src']['medium']
+            img_data = requests.get(img_url, timeout=10).content
+            return RLImage(io.BytesIO(img_data), width=75, height=75)
+    except:
+        pass
+    return Paragraph(f"<b>[Visual: {search_query}]</b>", ParagraphStyle('P', fontName='Helvetica', fontSize=8))
+
+def load_massive_admin_library():
+    combined_knowledge = ""
+    folder_name = "styling_library"
+    if not os.path.exists(folder_name):
+        os.makedirs(folder_name)
+    book_files = [f for f in os.listdir(folder_name) if f.endswith(".pdf")]
+    for book in book_files[:100]:
+        try:
+            reader = PdfReader(os.path.join(folder_name, book))
+            for page in reader.pages[:5]:
+                text = page.extract_text()
+                if text: 
+                    combined_knowledge += text + "\n"
+        except: 
+            pass 
+    return combined_knowledge
+
+st.sidebar.header("🛠️ Master Administrative Controls")
+if 'razorpay_link' not in st.session_state:
+    st.session_state['razorpay_link'] = "https://rzp.io"
+
+updated_link = st.sidebar.text_input("Edit Active Razorpay Payment Link:", value=st.session_state['razorpay_link'])
+st.session_state['razorpay_link'] = updated_link
+
+library_count = len([f for f in os.listdir("styling_library") if f.endswith(".pdf")]) if os.path.exists("styling_library") else 0
+st.sidebar.metric(label="Books Processed in Folder (Max 100)", value=f"{library_count} / 100")
+
+st.title("🪞 Ananya Premium Almanac Generator")
+st.write("Automatically downloads live reference photos from the internet matching your custom library rules.")
+st.divider()
+
+name = st.text_input("Customer Full Name:")
+email = st.text_input("Customer Email Address:")
+uploaded_photo = st.file_uploader("Upload portrait photo for frame mapping:", type=["jpg", "jpeg", "png"])
+
+st.subheader("Step 2: Secure Payment Processing")
+st.markdown(f"**[👉 Click Here to Securely Pay ₹1,500 via UPI/Cards]({st.session_state['razorpay_link']})**")
+payment_id = st.text_input("Paste Verified Razorpay Payment Reference:")
+
+st.divider()
+
+if st.button("Compile Visual E-Book Manual") and uploaded_photo and payment_id:
+    with st.spinner("⚡ Fetching real-time visual assets and rendering your customized layouts..."):
+        try:
+            img = Image.open(uploaded_photo)
+            master_book_context = load_massive_admin_library()
+            
+            prompt = f"""
+            You are a luxury Indian fashion director. Analyze this user portrait for {name}.
+            Reference our 100-book context to formulate choices: {master_book_context}
+            Provide a deep text skin and frame layout assessment.
+            
+            CRITICAL DESIGN REQUIREMENT: You must choose exact internet search terms for the following visual requirements. Write them EXACTLY like this layout structure at the bottom of your text:
+            TERM_YOGA: [write a search term like 'yoga tree pose']
+            TERM_HAIR: [write a search term like 'bob haircut']
+            CLOTHING1: [write an ethnic search term like 'anarkali suit']
+            CLOTHING2: [write an ethnic search term like 'silk saree']
+            CLOTHING3: [write an ethnic search term like 'straight kurta']
+            CLOTHING4: [write a western search term like 'floral a line dress']
+            CLOTHING5: [write a fusion search term like 'pantsuit women']
+            
+            Do not include any markdown asterisks or symbols in your text response.
+            """
+            
+            response = model.generate_content([prompt, img])
+            ai_text = response.text
+            
+            yoga_q, hair_q = "yoga tree pose", "braid hairstyle"
+            c1, c2, c3, c4, c5 = "anarkali suit", "silk saree", "straight kurta", "floral dress", "pantsuit women"
+            
+            for line in ai_text.split("\n"):
+                if "TERM_YOGA:" in line: yoga_q = line.split("TERM_YOGA:")[1].strip()
+                if "TERM_HAIR:" in line: hair_q = line.split("TERM_HAIR:")[1].strip()
+                if "CLOTHING1:" in line: c1 = line.split("CLOTHING1:")[1].strip()
+                if "CLOTHING2:" in line: c2 = line.split("CLOTHING2:")[1].strip()
+                if "CLOTHING3:" in line: c3 = line.split("CLOTHING3:")[1].strip()
+                if "CLOTHING4:" in line: c4 = line.split("CLOTHING4:")[1].strip()
+                if "CLOTHING5:" in line: c5 = line.split("CLOTHING5:")[1].strip()
+
+            img_yoga = fetch_image_from_internet(yoga_q)
+            img_hair = fetch_image_from_internet(hair_q)
+            img_c1 = fetch_image_from_internet(c1)
+            img_c2 = fetch_image_from_internet(c2)
+            img_c3 = fetch_image_from_internet(c3)
+            img_c4 = fetch_image_from_internet(c4)
+            img_c5 = fetch_image_from_internet(c5)
+
+            pdf_buffer = io.BytesIO()
+            doc = SimpleDocTemplate(pdf_buffer, pagesize=letter, rightMargin=36, leftMargin=36, topMargin=40, bottomMargin=40)
+            story = []
+            
+            ANTIQUE_VIOLET = colors.HexColor("#786181")
+            DUSTY_ROSE     = colors.HexColor("#b05e76")
+            BLUSH_WHITE    = colors.HexColor("#dcbfd1")
+            BODY_TEXT      = colors.HexColor("#2C2C2C")
+            
+            styles = getSampleStyleSheet()
+            title_style = ParagraphStyle('T', fontName='Times-Bold', fontSize=26, textColor=ANTIQUE_VIOLET, alignment=1)
+            sub_style = ParagraphStyle('S', fontName='Times-Italic', fontSize=12, textColor=DUSTY_ROSE, alignment=1, spaceAfter=20)
+            heading_style = ParagraphStyle('H', fontName='Times-Bold', fontSize=14, textColor=ANTIQUE_VIOLET, spaceBefore=15, spaceAfter=10)
+            body_style = ParagraphStyle('B', fontName='Helvetica', fontSize=10, textColor=BODY_TEXT, leading=15)
+            
+            story.append(Paragraph("ANANYA BESPOKE ALMANAC", title_style))
+            story.append(Paragraph(f"Exclusively Structured Visual Design Manual for {name}", sub_style))
+            
+            story.append(Paragraph("I. PROFILE ASSESSMENT DIAGNOSTICS", heading_style))
+            story.append(Paragraph(ai_text.split("TERM_YOGA")[0].strip(), body_style))
+            story.append(Spacer(1, 20))
+            
+            story.append(Paragraph("II. LIVE VISUAL PORTFOLIO (AUTODOWNLOADED FROM WEB)", heading_style))
+            
+            table_data = [
+                [Paragraph("<b>Category Type</b>", ParagraphStyle('W', fontName='Helvetica-Bold', fontSize=10, textColor=colors.white)),
+                 Paragraph("<b>Live Internet AI Fetched Image</b>", ParagraphStyle('W', fontName='Helvetica-Bold', fontSize=10, textColor=colors.white)),
+                 Paragraph("<b>Search Optimization Term</b>", ParagraphStyle('W', fontName='Helvetica-Bold', fontSize=10, textColor=colors.white))],
+                [Paragraph("<b>Holistic Posture</b>", body_style), img_yoga, Paragraph(yoga_q, body_style)],
+                [Paragraph("<b>Face Type Haircut</b>", body_style), img_hair, Paragraph(hair_q, body_style)],
+                [Paragraph("<b>Premium Wardrobe Portfolio<br/>(5 Distinct Categories)</b>", body_style),
+                 Table([[img_c1, img_c2, img_c3, img_c4, img_c5]], colWidths=[65,65,65,65,65]),
+                 Paragraph("Curated Indian & Western Silhouette Grid", body_style)]
+            ]
+            
+            styling_table = Table(table_data, colWidths=[130, 335, 115])
+            styling_table.setStyle(TableStyle([
+                ('BACKGROUND', (0,0), (-1,0), ANTIQUE_VIOLET),
+                ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+                ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+                ('GRID', (0,0), (-1,-1), 0.5, BLUSH_WHITE),
+                ('BACKGROUND', (0,1), (0,-1), colors.HexColor("#FDFDFD")),
+                ('TOPPADDING', (0,0), (-1,-1), 8),
+                ('BOTTOMPADDING', (0,0), (-1,-1), 8),
+            ]))
+            
+            story.append(styling_table)
+            doc.build(story)
+            
+            st.balloons()
+            st.success("🎉 High-aesthetic visual e-book successfully compiled using live internet assets!")
+            st.download_button(
+                label="📥 Download Custom E-Book Portfolio (PDF)",
+                data=pdf_buffer.getvalue(),
+                file_name=f"Ananya_Visual_Portfolio_{name}.pdf",
+                mime="application/pdf"
+            )
+        except Exception as e:
+            st.error(f"Processing structural layout error: {e}"mport streamlit as st
+import google.generativeai as genai
+from pypdf import PdfReader
+import requests
+from reportlab.lib.pagesizes import letter
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as RLImage
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib import colors
+import io
+import os
+from PIL import Image
+
+GOOGLE_API_KEY = "AIzaSyCL_wFtx91tGmhN1Yc8rdQrc06nUUWPgM0"
+PEXELS_API_KEY = "VR33erouZJQzH9NGMLtadvfUn6P7fcJh5ROp7XQWHpvi2lVVIG0IPMQD"
+
+genai.configure(api_key=GOOGLE_API_KEY)
+model = genai.GenerativeModel('gemini-2.5-flash')
+
+st.set_page_config(page_title="Ananya Luxury Studio", page_icon="✨", layout="centered")
+
+def fetch_image_from_internet(search_query):
+    headers = {"Authorization": PEXELS_API_KEY}
+    url = f"https://pexels.com{search_query}&per_page=1"
+    try:
+        response = requests.get(url, headers=headers, timeout=10).json()
+        if 'photos' in response and len(response['photos']) > 0:
+            img_url = response['photos'][0]['src']['medium']
+            img_data = requests.get(img_url, timeout=10).content
+            return RLImage(io.BytesIO(img_data), width=75, height=75)
+    except:
+        pass
+    return Paragraph(f"<b>[Visual: {search_query}]</b>", ParagraphStyle('P', fontName='Helvetica', fontSize=8))
+
+def load_massive_admin_library():
+    combined_knowledge = ""
+    folder_name = "styling_library"
+    if not os.path.exists(folder_name):
+        os.makedirs(folder_name)
+    book_files = [f for f in os.listdir(folder_name) if f.endswith(".pdf")]
+    for book in book_files[:100]:
+        try:
+            reader = PdfReader(os.path.join(folder_name, book))
+            for page in reader.pages[:5]:
+                text = page.extract_text()
+                if text: 
+                    combined_knowledge += text + "\n"
+        except: 
+            pass 
+    return combined_knowledge
+
+st.sidebar.header("🛠️ Master Administrative Controls")
+if 'razorpay_link' not in st.session_state:
+    st.session_state['razorpay_link'] = "https://rzp.io"
+
+updated_link = st.sidebar.text_input("Edit Active Razorpay Payment Link:", value=st.session_state['razorpay_link'])
+st.session_state['razorpay_link'] = updated_link
+
+library_count = len([f for f in os.listdir("styling_library") if f.endswith(".pdf")]) if os.path.exists("styling_library") else 0
+st.sidebar.metric(label="Books Processed in Folder (Max 100)", value=f"{library_count} / 100")
+
+st.title("🪞 Ananya Premium Almanac Generator")
+st.write("Automatically downloads live reference photos from the internet matching your custom library rules.")
+st.divider()
+
+name = st.text_input("Customer Full Name:")
+email = st.text_input("Customer Email Address:")
+uploaded_photo = st.file_uploader("Upload portrait photo for frame mapping:", type=["jpg", "jpeg", "png"])
+
+st.subheader("Step 2: Secure Payment Processing")
+st.markdown(f"**[👉 Click Here to Securely Pay ₹1,500 via UPI/Cards]({st.session_state['razorpay_link']})**")
+payment_id = st.text_input("Paste Verified Razorpay Payment Reference:")
+
+st.divider()
+
+if st.button("Compile Visual E-Book Manual") and uploaded_photo and payment_id:
+    with st.spinner("⚡ Fetching real-time visual assets and rendering your customized layouts..."):
+        try:
+            img = Image.open(uploaded_photo)
+            master_book_context = load_massive_admin_library()
+            
+            prompt = f"""
+            You are a luxury Indian fashion director. Analyze this user portrait for {name}.
+            Reference our 100-book context to formulate choices: {master_book_context}
+            Provide a deep text skin and frame layout assessment.
+            
+            CRITICAL DESIGN REQUIREMENT: You must choose exact internet search terms for the following visual requirements. Write them EXACTLY like this layout structure at the bottom of your text:
+            TERM_YOGA: [write a search term like 'yoga tree pose']
+            TERM_HAIR: [write a search term like 'bob haircut']
+            CLOTHING1: [write an ethnic search term like 'anarkali suit']
+            CLOTHING2: [write an ethnic search term like 'silk saree']
+            CLOTHING3: [write an ethnic search term like 'straight kurta']
+            CLOTHING4: [write a western search term like 'floral a line dress']
+            CLOTHING5: [write a fusion search term like 'pantsuit women']
+            
+            Do not include any markdown asterisks or symbols in your text response.
+            """
+            
+            response = model.generate_content([prompt, img])
+            ai_text = response.text
+            
+            yoga_q, hair_q = "yoga tree pose", "braid hairstyle"
+            c1, c2, c3, c4, c5 = "anarkali suit", "silk saree", "straight kurta", "floral dress", "pantsuit women"
+            
+            for line in ai_text.split("\n"):
+                if "TERM_YOGA:" in line: yoga_q = line.split("TERM_YOGA:")[1].strip()
+                if "TERM_HAIR:" in line: hair_q = line.split("TERM_HAIR:")[1].strip()
+                if "CLOTHING1:" in line: c1 = line.split("CLOTHING1:")[1].strip()
+                if "CLOTHING2:" in line: c2 = line.split("CLOTHING2:")[1].strip()
+                if "CLOTHING3:" in line: c3 = line.split("CLOTHING3:")[1].strip()
+                if "CLOTHING4:" in line: c4 = line.split("CLOTHING4:")[1].strip()
+                if "CLOTHING5:" in line: c5 = line.split("CLOTHING5:")[1].strip()
+
+            img_yoga = fetch_image_from_internet(yoga_q)
+            img_hair = fetch_image_from_internet(hair_q)
+            img_c1 = fetch_image_from_internet(c1)
+            img_c2 = fetch_image_from_internet(c2)
+            img_c3 = fetch_image_from_internet(c3)
+            img_c4 = fetch_image_from_internet(c4)
+            img_c5 = fetch_image_from_internet(c5)
+
+            pdf_buffer = io.BytesIO()
+            doc = SimpleDocTemplate(pdf_buffer, pagesize=letter, rightMargin=36, leftMargin=36, topMargin=40, bottomMargin=40)
+            story = []
+            
+            ANTIQUE_VIOLET = colors.HexColor("#786181")
+            DUSTY_ROSE     = colors.HexColor("#b05e76")
+            BLUSH_WHITE    = colors.HexColor("#dcbfd1")
+            BODY_TEXT      = colors.HexColor("#2C2C2C")
+            
+            styles = getSampleStyleSheet()
+            title_style = ParagraphStyle('T', fontName='Times-Bold', fontSize=26, textColor=ANTIQUE_VIOLET, alignment=1)
+            sub_style = ParagraphStyle('S', fontName='Times-Italic', fontSize=12, textColor=DUSTY_ROSE, alignment=1, spaceAfter=20)
+            heading_style = ParagraphStyle('H', fontName='Times-Bold', fontSize=14, textColor=ANTIQUE_VIOLET, spaceBefore=15, spaceAfter=10)
+            body_style = ParagraphStyle('B', fontName='Helvetica', fontSize=10, textColor=BODY_TEXT, leading=15)
+            
+            story.append(Paragraph("ANANYA BESPOKE ALMANAC", title_style))
+            story.append(Paragraph(f"Exclusively Structured Visual Design Manual for {name}", sub_style))
+            
+            story.append(Paragraph("I. PROFILE ASSESSMENT DIAGNOSTICS", heading_style))
+            story.append(Paragraph(ai_text.split("TERM_YOGA")[0].strip(), body_style))
+            story.append(Spacer(1, 20))
+            
+            story.append(Paragraph("II. LIVE VISUAL PORTFOLIO (AUTODOWNLOADED FROM WEB)", heading_style))
+            
+            table_data = [
+                [Paragraph("<b>Category Type</b>", ParagraphStyle('W', fontName='Helvetica-Bold', fontSize=10, textColor=colors.white)),
+                 Paragraph("<b>Live Internet AI Fetched Image</b>", ParagraphStyle('W', fontName='Helvetica-Bold', fontSize=10, textColor=colors.white)),
+                 Paragraph("<b>Search Optimization Term</b>", ParagraphStyle('W', fontName='Helvetica-Bold', fontSize=10, textColor=colors.white))],
+                [Paragraph("<b>Holistic Posture</b>", body_style), img_yoga, Paragraph(yoga_q, body_style)],
+                [Paragraph("<b>Face Type Haircut</b>", body_style), img_hair, Paragraph(hair_q, body_style)],
+                [Paragraph("<b>Premium Wardrobe Portfolio<br/>(5 Distinct Categories)</b>", body_style),
+                 Table([[img_c1, img_c2, img_c3, img_c4, img_c5]], colWidths=[65,65,65,65,65]),
+                 Paragraph("Curated Indian & Western Silhouette Grid", body_style)]
+            ]
+            
+            styling_table = Table(table_data, colWidths=[130, 335, 115])
+            styling_table.setStyle(TableStyle([
+                ('BACKGROUND', (0,0), (-1,0), ANTIQUE_VIOLET),
+                ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+                ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+                ('GRID', (0,0), (-1,-1), 0.5, BLUSH_WHITE),
+                ('BACKGROUND', (0,1), (0,-1), colors.HexColor("#FDFDFD")),
+                ('TOPPADDING', (0,0), (-1,-1), 8),
+                ('BOTTOMPADDING', (0,0), (-1,-1), 8),
+            ]))
+            
+            story.append(styling_table)
+            doc.build(story)
+            
+            st.balloons()
+            st.success("🎉 High-aesthetic visual e-book successfully compiled using live internet assets!")
+            st.download_button(
+                label="📥 Download Custom E-Book Portfolio (PDF)",
+                data=pdf_buffer.getvalue(),
+                file_name=f"Ananya_Visual_Portfolio_{name}.pdf",
+                mime="application/pdf"
+            )
+        except Exception as e:
+            st.error(f"Processing structural layout error: {e}")

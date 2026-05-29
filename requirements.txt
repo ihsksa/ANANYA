@@ -1,0 +1,7 @@
+streamlit
+requests
+pypdf
+reportlab
+Pillow
+supabase
+google-generativeai
